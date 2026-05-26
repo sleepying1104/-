@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>波形信号抽样实验</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+
+        body {
+            background: #f5f7fa;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 2px 15px rgba(0,0,0,0.08);
+        }
+
+        .title {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+            font-size: 26px;
+        }
+
+        .main {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 25px;
+        }
+
+        @media (max-width: 768px) {
+            .main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: #fafbfc;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #e4e7ed;
+        }
+
+        .panel h3 {
+            color: #34495e;
+            margin-bottom: 18px;
+            font-size: 18px;
+            border-left: 4px solid #3498db;
+            padding-left: 10px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 6px;
+            color: #555;
+            font-weight: 500;
+        }
+
+        select, input[type="range"], input[type="number"] {
+            width: 100%;
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        input[type="range"] {
+            cursor: pointer;
+        }
+
+        .value {
+            display: inline-block;
+            margin-left: 8px;
+            color: #3498db;
+            font-weight: bold;
+        }
+
+        .tip {
+            font-size: 12px;
+            color: #7f8c8d;
+            margin-top: 4px;
+        }
+
+        .alert {
+            padding: 10px;
+            border-radius: 6px;
+            margin: 15px 0;
+            font-size: 14px;
+        }
+
+        .success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #c8e6c9;
+        }
+
+        .warning {
+            background: #fff8e1;
+            color: #f57c00;
+            border: 1px solid #ffecb3;
+        }
+
+        .chart-box {
+            width: 100%;
+            height: 380px;
+            margin-bottom: 20px;
+        }
+
+        .info {
+            background: #e3f2fd;
+            padding: 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            color: #0d47a1;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">波形信号抽样可视化实验</h1>
+        <div class="main">
+            <!-- 左侧参数面板 -->
+            <div class="panel">
+                <h3>波形参数设置</h3>
+
+                <div class="form-group">
+                    <label>波形类型</label>
+                    <select id="waveType">
+                        <option value="sin">正弦波</option>
+                        <option value="square">方波</option>
+                        <option value="triangle">三角波</option>
+                        <option value="sawtooth">锯齿波</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>信号频率 f：<span id="fVal" class="value">10</span> Hz</label>
+                    <input type="range" id="freq" min="1" max="50" value="10" step="1">
+                </div>
+
+                <div class="form-group">
+                    <label>抽样频率 fs：<span id="fsVal" class="value">50</span> Hz</label>
+                    <input type="range" id="sampleFreq" min="5" max="200" value="50" step="1">
+                </div>
+
+                <div class="form-group">
+                    <label>幅度 A：<span id="ampVal" class="value">1</span></label>
+                    <input type="range" id="amp" min="0.1" max="5" value="1" step="0.1">
+                </div>
+
+                <div class="form-group">
+                    <label>相位 φ：<span id="phaseVal" class="value">0</span> °</label>
+                    <input type="range" id="phase" min="0" max="360" value="0" step="15">
+                </div>
+
+                <!-- 抽样定理提示 -->
+                <div id="nyquistTip" class="alert success">
+                    ✅ 满足奈奎斯特抽样定理：fs ≥ 2f，无混叠
+                </div>
+
+                <div class="info">
+                    📌 奈奎斯特抽样定理：抽样频率 ≥ 2倍信号最高频率，才能无失真恢复信号
+                </div>
+            </div>
+
+            <!-- 右侧图表区 -->
+            <div>
+                <div class="chart-box">
+                    <canvas id="waveChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 获取DOM元素
+        const waveType = document.getElementById('waveType');
+        const freq = document.getElementById('freq');
+        const sampleFreq = document.getElementById('sampleFreq');
+        const amp = document.getElementById('amp');
+        const phase = document.getElementById('phase');
+
+        const fVal = document.getElementById('fVal');
+        const fsVal = document.getElementById('fsVal');
+        const ampVal = document.getElementById('ampVal');
+        const phaseVal = document.getElementById('phaseVal');
+        const nyquistTip = document.getElementById('nyquistTip');
+
+        // 图表初始化
+        const ctx = document.getElementById('waveChart').getContext('2d');
+        let waveChart;
+
+        // 生成波形数据
+        function generateWave(type, f, amplitude, phaseDeg, sampleRate, points = 1000) {
+            const phase = phaseDeg * Math.PI / 180;
+            const t = [];
+            const original = [];
+            const sampleT = [];
+            const sampleY = [];
+            
+            const duration = 1; // 1秒
+            const dt = duration / points;
+
+            // 原始连续波形
+            for (let i = 0; i < points; i++) {
+                const time = i * dt;
+                t.push(time);
+                
+                let y;
+                switch(type) {
+                    case 'sin':
+                        y = amplitude * Math.sin(2 * Math.PI * f * time + phase);
+                        break;
+                    case 'square':
+                        y = amplitude * Math.sign(Math.sin(2 * Math.PI * f * time + phase));
+                        break;
+                    case 'triangle':
+                        y = (4 * amplitude / Math.PI) * Math.asin(Math.sin(2 * Math.PI * f * time + phase));
+                        break;
+                    case 'sawtooth':
+                        y = amplitude * (2 * (f * time - Math.floor(f * time + 0.5)));
+                        break;
+                    default:
+                        y = 0;
+                }
+                original.push(y);
+            }
+
+            // 抽样点
+            const sampleStep = 1 / sampleRate;
+            for (let s = 0; s <= duration; s += sampleStep) {
+                sampleT.push(s);
+                let y;
+                switch(type) {
+                    case 'sin':
+                        y = amplitude * Math.sin(2 * Math.PI * f * s + phase);
+                        break;
+                    case 'square':
+                        y = amplitude * Math.sign(Math.sin(2 * Math.PI * f * s + phase));
+                        break;
+                    case 'triangle':
+                        y = (4 * amplitude / Math.PI) * Math.asin(Math.sin(2 * Math.PI * f * s + phase));
+                        break;
+                    case 'sawtooth':
+                        y = amplitude * (2 * (f * s - Math.floor(f * s + 0.5)));
+                        break;
+                    default:
+                        y = 0;
+                }
+                sampleY.push(y);
+            }
+
+            return { t, original, sampleT, sampleY };
+        }
+
+        // 更新图表
+        function updateChart() {
+            const f = parseInt(freq.value);
+            const fs = parseInt(sampleFreq.value);
+            const amplitude = parseFloat(amp.value);
+            const phaseDeg = parseInt(phase.value);
+            const type = waveType.value;
+
+            // 更新显示数值
+            fVal.textContent = f;
+            fsVal.textContent = fs;
+            ampVal.textContent = amplitude;
+            phaseVal.textContent = phaseDeg;
+
+            // 奈奎斯特判断
+            if (fs >= 2 * f) {
+                nyquistTip.className = 'alert success';
+                nyquistTip.innerHTML = '✅ 满足奈奎斯特抽样定理：fs ≥ 2f，无混叠失真';
+            } else {
+                nyquistTip.className = 'alert warning';
+                nyquistTip.innerHTML = '⚠️ 不满足抽样定理：fs < 2f，将发生频率混叠！';
+            }
+
+            // 生成数据
+            const data = generateWave(type, f, amplitude, phaseDeg, fs);
+
+            // 销毁旧图表
+            if (waveChart) waveChart.destroy();
+
+            // 创建新图表
+            waveChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [
+                        {
+                            label: '原始连续波形',
+                            data: data.t.map((time, idx) => ({x: time, y: data.original[idx]})),
+                            borderColor: '#3498db',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            fill: false,
+                            order: 1
+                        },
+                        {
+                            label: '抽样点',
+                            data: data.sampleT.map((time, idx) => ({x: time, y: data.sampleY[idx]})),
+                            backgroundColor: '#e74c3c',
+                            borderColor: '#c0392b',
+                            borderWidth: 1,
+                            pointRadius: 5,
+                            pointStyle: 'circle',
+                            showLine: false,
+                            order: 0
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        title: {
+                            display: true,
+                            text: '波形抽样可视化',
+                            font: { size: 16 }
+                        },
+                        legend: { position: 'top' }
+                    },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: { display: true, text: '时间 t (s)' }
+                        },
+                        y: {
+                            title: { display: true, text: '幅度' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // 监听所有参数变化
+        waveType.addEventListener('change', updateChart);
+        freq.addEventListener('input', updateChart);
+        sampleFreq.addEventListener('input', updateChart);
+        amp.addEventListener('input', updateChart);
+        phase.addEventListener('input', updateChart);
+
+        // 初始渲染
+        updateChart();
+    </script>
+</body>
+</html>
